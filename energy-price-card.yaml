@@ -1,0 +1,32 @@
+# Minimal: the Frank Energie integration's default entities
+type: custom:energy-price-card
+grid_options:
+  columns: 12
+  rows: 4
+
+---
+# Full: every option with an example value
+type: custom:energy-price-card
+price: sensor.frank_energie_prices_current_electricity_price_all_in
+market: sensor.frank_energie_prices_current_electricity_market_price
+gas: sensor.frank_energie_prices_current_gas_price_all_in
+# level:                       # per-slot levels from price analysis sensors (optional)
+#   - sensor.electricity_price_analysis_today
+#   - sensor.electricity_price_analysis_tomorrow
+cheap_below: 0.20
+expensive_above: 0.30
+cheapest_hours: 2
+show_cheapest: true
+show_market: true
+hours_back: 2
+decimals: 3
+colors:
+  cheap: "#43a047"
+  expensive: "#e53935"
+tap_action:
+  action: more-info
+hold_action:
+  action: none
+grid_options:
+  columns: 12
+  rows: 4
