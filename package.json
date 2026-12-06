@@ -1,0 +1,11 @@
+{
+  "name": "energy-price-card",
+  "private": true,
+  "description": "Development only: tests for energy-price-card.js. The card itself has no dependencies.",
+  "scripts": {
+    "test": "node tests/energy-price-card.test.js"
+  },
+  "devDependencies": {
+    "jsdom": "^24.1.0"
+  }
+}
