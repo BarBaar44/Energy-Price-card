@@ -18,7 +18,7 @@
 // Everything sits in one block so the top-level names cannot clash with the
 // sister cards when the files are loaded as classic scripts.
 {
-const VERSION = "0.1.0";
+const VERSION = "0.2.0";
 
 const EPC_HOLD_MS = 500;
 const EPC_MOVE_PX = 10;
@@ -52,6 +52,7 @@ const EPC_COLORS = {
   now: "var(--primary-text-color, #e1e1e1)",
   tomorrow: "var(--disabled-color, #9e9e9e)",
   past: "var(--disabled-color, #9e9e9e)",
+  panel: "rgba(127, 127, 127, .09)",
 };
 
 const EPC_ENTITY_KEYS = ["price", "market", "gas"];
@@ -218,7 +219,11 @@ const EPC_STYLE = `
   .tap.pressed { opacity: .7; }
   .tap:focus-visible { box-shadow: 0 0 0 2px var(--primary-color); border-radius: 6px; }
 
-  .head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; flex: none; }
+  .head { display: flex; align-items: center; gap: 14px; flex: none; }
+  .nowbox { flex: none; min-width: 0; }
+  .np { font-size: 28px; line-height: 30px; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: -.5px; color: var(--primary-text-color); }
+  .nl { font-size: 11px; line-height: 13px; color: var(--secondary-text-color); white-space: nowrap; }
+  .head .gas { margin-left: auto; }
   .stats {
     display: grid; grid-template-columns: auto auto auto auto; column-gap: 10px;
     font-size: 12px; line-height: 15px; color: var(--secondary-text-color); white-space: nowrap; min-width: 0;
@@ -237,7 +242,10 @@ const EPC_STYLE = `
   .grid { stroke: var(--epc-divider); stroke-width: 1; vector-effect: non-scaling-stroke; }
   .zero { stroke: var(--secondary-text-color); stroke-width: 1; vector-effect: non-scaling-stroke; opacity: .7; }
   .zero.neg { stroke: var(--epc-negative); stroke-dasharray: 3 3; opacity: 1; }
-  .bar.past { fill: var(--epc-past); opacity: .35; }
+  .bar.past { fill: var(--epc-past); opacity: .22; }
+  .panes { position: absolute; inset: -3px 0 -16px 0; pointer-events: none; }
+  .pane { position: absolute; top: 0; bottom: 0; border-radius: 6px; background: var(--epc-panel); }
+  .pane.past { background: var(--epc-panel); border-radius: 6px 0 0 6px; }
   .bar.cur { opacity: 1; }
   .sel { fill: var(--primary-text-color); opacity: .14; }
   .block { fill: var(--epc-cheapest); opacity: .16; }
@@ -245,7 +253,6 @@ const EPC_STYLE = `
   .market { fill: none; stroke: var(--epc-market); stroke-width: 1.5; stroke-linejoin: round; vector-effect: non-scaling-stroke; opacity: .85; }
   .market.past { opacity: .35; }
   .wait-area { fill: url(#epc-hatch); }
-  .daysep { stroke: var(--secondary-text-color); stroke-width: 1; vector-effect: non-scaling-stroke; opacity: .45; stroke-dasharray: 2 3; }
 
   .ylab {
     position: absolute; left: 0; transform: translateY(-50%); font-size: 10px; line-height: 12px;
@@ -259,17 +266,30 @@ const EPC_STYLE = `
     content: ""; position: absolute; top: -1px; left: -4.75px; border: 4px solid transparent; border-top: 5px solid var(--epc-now);
   }
   .nowline[hidden] { display: none; }
+  .nowtag {
+    position: absolute; top: -4px; left: 5px; padding: 0 5px; border-radius: 5px; font-size: 11px; line-height: 14px;
+    font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums;
+    background: var(--epc-tag, var(--epc-now)); color: var(--card-background-color, var(--ha-card-background, #1c1c1c));
+  }
+  .nowline.flip .nowtag { left: auto; right: 5px; }
+  .nowlevel { stroke: var(--epc-now); stroke-width: 1; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; opacity: .7; }
+  .bar.cur { stroke: var(--epc-now); stroke-width: 1.5; vector-effect: non-scaling-stroke; paint-order: stroke; }
   .waitlbl {
     position: absolute; top: 50%; transform: translate(-50%, -50%); font-size: 11px; line-height: 14px; text-align: center;
     color: var(--secondary-text-color); font-style: italic; pointer-events: none; white-space: nowrap;
   }
   .waitlbl[hidden], .blocklbl[hidden] { display: none; }
+  .blocklbl.low {
+    top: 14px; padding: 0 3px; border-radius: 4px;
+    background: var(--card-background-color, var(--ha-card-background, #1c1c1c));
+  }
   .blocklbl {
     position: absolute; top: 0; font-size: 10px; line-height: 12px; color: var(--epc-cheapest); font-weight: 500;
     white-space: nowrap; pointer-events: none;
   }
   .axis { position: absolute; left: 0; right: 0; bottom: 0; height: 12px; font-size: 10px; line-height: 12px; color: var(--secondary-text-color); pointer-events: none; }
   .axis span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+  .axis span.day { transform: translateX(4px); }
   .axis span.day { color: var(--primary-text-color); font-weight: 500; }
 
   .status {
@@ -278,6 +298,8 @@ const EPC_STYLE = `
   }
   .status .txt { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
   .status b { color: var(--primary-text-color); font-weight: 500; font-variant-numeric: tabular-nums; }
+  .dot[hidden] { display: none; }
+  .gas2 { display: none; margin-left: auto; flex: none; font-variant-numeric: tabular-nums; }
   .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--secondary-text-color); }
   .up { color: var(--epc-expensive); }
   .down { color: var(--epc-cheap); }
@@ -285,6 +307,10 @@ const EPC_STYLE = `
   /* Narrow (6 columns, or a phone): shorter words. */
   .short { display: none; }
   @container (max-width: 400px) {
+    .np { font-size: 24px; }
+    .head .gas { display: none; }
+    .gas2:not([hidden]) { display: inline; }
+    .head { gap: 10px; }
     .long { display: none; }
     .short { display: inline; }
     .stats { column-gap: 7px; }
@@ -427,11 +453,13 @@ class EnergyPriceCard extends HTMLElement {
     for (const [k, v] of Object.entries(col)) card.style.setProperty(`--epc-${k}`, v);
     card.innerHTML = `
       <div class="head tap" tabindex="0" role="button">
+        <div class="nowbox"><div class="np"></div><div class="nl"></div></div>
         <div class="stats"></div>
         <div class="gas" hidden><div>Gas</div><div class="v"></div></div>
       </div>
       <div class="chart">
         <div class="plot">
+          <div class="panes"></div>
           <svg preserveAspectRatio="none" aria-hidden="true">
             <defs>
               <pattern id="epc-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
@@ -444,18 +472,18 @@ class EnergyPriceCard extends HTMLElement {
           <div class="labels"></div>
           <span class="waitlbl" hidden></span>
           <span class="blocklbl" hidden></span>
-          <div class="nowline" hidden></div>
+          <div class="nowline" hidden><span class="nowtag"></span></div>
         </div>
         <div class="axis"></div>
       </div>
-      <div class="status tap" tabindex="0" role="button"><span class="dot"></span><span class="txt"></span></div>`;
+      <div class="status tap" tabindex="0" role="button"><span class="dot"></span><span class="txt"></span><span class="gas2"></span></div>`;
     root.appendChild(card);
     const q = (s) => card.querySelector(s);
     this._el = {
-      card, head: q(".head"), stats: q(".stats"), gas: q(".gas"), gasV: q(".gas .v"),
+      card, head: q(".head"), np: q(".np"), nl: q(".nl"), stats: q(".stats"), gas: q(".gas"), gasV: q(".gas .v"),
       chart: q(".chart"), plot: q(".plot"), svg: q("svg"), g: q(".g"), labels: q(".labels"),
-      wait: q(".waitlbl"), blockLbl: q(".blocklbl"), now: q(".nowline"), axis: q(".axis"),
-      status: q(".status"), dot: q(".status .dot"), txt: q(".status .txt"),
+      wait: q(".waitlbl"), panes: q(".panes"), blockLbl: q(".blocklbl"), now: q(".nowline"), axis: q(".axis"),
+      nowtag: q(".nowtag"), status: q(".status"), gas2: q(".gas2"), dot: q(".status .dot"), txt: q(".status .txt"),
     };
     this._bindTap(this._el.head);
     this._bindTap(this._el.status);
@@ -510,7 +538,8 @@ class EnergyPriceCard extends HTMLElement {
     const pick = (e) => {
       const r = this._el.plot.getBoundingClientRect();
       if (!r.width || !this._view) return null;
-      const t = this._view.t0 + ((e.clientX - r.left) / r.width) * (this._view.t1 - this._view.t0);
+      const t = this._view.unit ? this._view.unit((e.clientX - r.left) / r.width) : null;
+      if (t == null) return null;
       const x = this._view.slots.find((s) => t >= s.s && t < s.e);
       return x ? x.s : null;
     };
@@ -688,17 +717,34 @@ class EnergyPriceCard extends HTMLElement {
     const shown = all.filter((x) => x.e > c0);
     this._view = { t0: c0, t1: t2d, slots: shown };
 
-    this._renderHead(statsT, statsM, unit, now, t1d);
+    this._renderHead(statsT, statsM, unit, now, t1d, cur, next, thOf);
     this._renderChart({ all: shown, market: market.filter((x) => x.e > c0), t0: c0, t1d, t2d, now, cur, block, sel, thOf, unit, tomorrowMissing: !tomorrow.length });
     this._renderStatus({ cur, next, block, sel, thOf, unit, now, t1d, market, priceState });
   }
 
-  _renderHead(statsT, statsM, unit, now, t1d) {
+  _renderHead(statsT, statsM, unit, now, t1d, cur, next, thOf) {
     const e = this._el;
     const c = this._config;
+    // the price now, big, in its level colour
+    if (cur) {
+      e.np.textContent = this._money(cur.p, unit);
+      e.np.style.color = `var(--epc-${this._level(cur.p, thOf(cur), cur.s)})`;
+      const arrow = next ? (next.p > cur.p ? '<span class="up">↑</span>' : next.p < cur.p ? '<span class="down">↓</span>' : "→") : "";
+      let nl = `<span class="long">now · </span>until ${this._time(cur.e)}`;
+      if (next) nl += `<span class="long"> · then ${this._money(next.p, unit)}</span> ${arrow}`;
+      if (this._nlKey !== nl) {
+        e.nl.innerHTML = nl;
+        this._nlKey = nl;
+      }
+    } else {
+      e.np.textContent = "–";
+      e.np.style.color = "";
+      e.nl.textContent = "no price now";
+      this._nlKey = null;
+    }
     const cell = (v, glyph, title) => {
       const neg = v < 0 ? " neg" : "";
-      return `<span class="v${neg}" title="${title}">${glyph} ${this._money(v, unit)}</span>`;
+      return `<span class="v${neg}" title="${title}">${glyph} ${this._num(v)}</span>`;
     };
     const row = (label, short, s, waitText) => {
       const lbl = `<span class="lbl"><span class="long">${label}</span><span class="short">${short}</span></span>`;
@@ -713,9 +759,11 @@ class EnergyPriceCard extends HTMLElement {
     const gs = c.gas && this._hass.states[c.gas];
     const gv = epcState(gs);
     e.gas.hidden = gv == null;
+    e.gas2.hidden = gv == null || this._sel != null; // a tapped bar needs the whole line
     if (gv != null) {
       const gu = (gs.attributes && gs.attributes.unit_of_measurement) || "€/m³";
       e.gasV.textContent = this._money(gv, gu);
+      e.gas2.textContent = `Gas ${this._money(gv, gu)}`;
       e.gas.title = `Gas ${this._money(gv, gu)} per ${String(gu).split("/")[1] || "m³"}`;
     }
   }
@@ -728,10 +776,29 @@ class EnergyPriceCard extends HTMLElement {
     const e = this._el;
     const c = this._config;
     const { all, market, t0, t1d, t2d, now, cur, block, sel, thOf } = d;
-    const W = (t2d - t0) / 60000; // viewBox x = minutes since midnight
     const H = 100;
-    const X = (ms) => (Math.max(ms, t0) - t0) / 60000;
-    const pct = (ms) => `${((ms - t0) / (t2d - t0)) * 100}%`;
+    // Two panels, today and tomorrow, with a real gap between them (no line: a line means "now").
+    // viewBox x = minutes since the chart start, plus the gap for tomorrow.
+    const split = t1d > t0 && t1d < t2d;
+    const G = split ? ((t2d - t0) / 60000) * 0.03 : 0;
+    const W = (t2d - t0) / 60000 + G;
+    const X = (ms) => (Math.min(Math.max(ms, t0), t2d) - t0) / 60000 + (split && ms >= t1d ? G : 0);
+    const pctN = (ms) => (X(ms) / W) * 100;
+    const pct = (ms) => `${pctN(ms)}%`;
+    this._view = { ...this._view, unit: (u) => {
+      const m = u * W;
+      if (!split || m < X(t1d) - G) return t0 + m * 60000;
+      if (m < X(t1d)) return null; // in the gap
+      return t1d + (m - X(t1d)) * 60000;
+    } };
+    const panes = split ? [[t0, t1d], [t1d, t2d]] : [[t0, t2d]];
+    // a span [a, b) drawn per panel, so nothing crosses the gap
+    const spans = (a, b, fn) => {
+      for (const [p0, p1] of panes) {
+        const s0 = Math.max(a, p0), s1 = Math.min(b, p1);
+        if (s1 > s0) fn(X(s0), X(s1 - 1) + 1 / 60000);
+      }
+    };
     let lo = 0, hi = 0;
     for (const x of all) { lo = Math.min(lo, x.p); hi = Math.max(hi, x.p); }
     for (const x of market) { lo = Math.min(lo, x.p); hi = Math.max(hi, x.p); }
@@ -744,42 +811,46 @@ class EnergyPriceCard extends HTMLElement {
     const minH = 0.8; // a price of about zero still shows as a sliver
 
     const parts = [];
-    // the grid: a line at the highest price of the chart
     const top = Math.max(...all.map((x) => x.p), ...market.map((x) => x.p), 0);
-    if (top > 0) parts.push(`<line class="grid" x1="0" x2="${W}" y1="${Y(top)}" y2="${Y(top)}"/>`);
+    // the grid line at the highest price, per panel
+    // (left out when the dashed price-now line would lie on top of it)
+    if (top > 0 && !(cur && Math.abs(Y(top) - Y(cur.p)) < 3)) spans(t0, t2d, (a, b) => parts.push(`<line class="grid" x1="${a}" x2="${b}" y1="${Y(top)}" y2="${Y(top)}"/>`));
     // tomorrow not published yet: a hatched, greyed area
-    if (d.tomorrowMissing) parts.push(`<rect class="wait-area" x="${X(t1d)}" y="0" width="${X(t2d) - X(t1d)}" height="${H}"/>`);
-    // the cheapest block still to come
+    if (d.tomorrowMissing && split) parts.push(`<rect class="wait-area" x="${X(t1d)}" y="0" width="${W - X(t1d)}" height="${H}"/>`);
+    // the cheapest block still to come (split at midnight)
     if (c.show_cheapest && block) {
-      parts.push(`<rect class="block" x="${X(block.s)}" y="0" width="${X(block.e) - X(block.s)}" height="${H}"/>`);
-      parts.push(`<line class="block-edge" x1="${X(block.s)}" x2="${X(block.e)}" y1="0.5" y2="0.5"/>`);
+      spans(block.s, block.e, (a, b) => {
+        parts.push(`<rect class="block" x="${a}" y="0" width="${b - a}" height="${H}"/>`);
+        parts.push(`<line class="block-edge" x1="${a}" x2="${b}" y1="0.5" y2="0.5"/>`);
+      });
     }
     // the selected bar
-    if (sel) parts.push(`<rect class="sel" x="${X(sel.s)}" y="0" width="${X(sel.e) - X(sel.s)}" height="${H}"/>`);
+    if (sel) parts.push(`<rect class="sel" x="${X(sel.s)}" y="0" width="${X(sel.e - 1) + 1 / 60000 - X(sel.s)}" height="${H}"/>`);
     // the bars
     for (const x of all) {
-      const w = X(x.e) - X(x.s);
+      const xs = X(x.s);
+      const w = X(x.e - 1) + 1 / 60000 - xs;
       const gap = Math.min(w * 0.2, 6);
       const lvl = this._level(x.p, thOf(x), x.s);
       let y = Math.min(Y(x.p), y0);
       let h = Math.abs(Y(x.p) - y0);
       if (h < minH) { h = minH; y = x.p < 0 ? y0 : y0 - minH; }
       const cls = x === cur ? "bar cur" : x.e <= now ? "bar past" : "bar";
-      parts.push(`<rect class="${cls}" fill="var(--epc-${lvl})" x="${X(x.s) + gap / 2}" y="${y}" width="${Math.max(w - gap, 0.5)}" height="${h}"/>`);
+      parts.push(`<rect class="${cls}" fill="var(--epc-${lvl})" x="${xs + gap / 2}" y="${y}" width="${Math.max(w - gap, 0.5)}" height="${h}"/>`);
     }
-    // the zero line, dashed in the negative colour when prices go below it
-    parts.push(`<line class="zero${lo < 0 ? " neg" : ""}" x1="0" x2="${W}" y1="${y0}" y2="${y0}"/>`);
-    // the day boundary
-    parts.push(`<line class="daysep" x1="${X(t1d)}" x2="${X(t1d)}" y1="0" y2="${H}"/>`);
-    // the market price as a stepped line
+    // the price now as a dashed line over what is still to come: above it is dearer, below cheaper
+    if (cur) spans(now, t2d, (a, b) => parts.push(`<line class="nowlevel" x1="${a}" x2="${b}" y1="${Y(cur.p)}" y2="${Y(cur.p)}"/>`));
+    // the zero line per panel, dashed in the negative colour when prices go below it
+    spans(t0, t2d, (a, b) => parts.push(`<line class="zero${lo < 0 ? " neg" : ""}" x1="${a}" x2="${b}" y1="${y0}" y2="${y0}"/>`));
+    // the market price as a stepped line, broken at midnight
     if (market.length) {
       const path = { past: "", rest: "" };
       let prev = null;
       for (const x of market) {
         const grp = x.e <= now ? "past" : "rest";
         const yy = Y(x.p);
-        const joined = prev && prev.e === x.s && prev.grp === grp;
-        path[grp] += `${joined ? "L" : "M"}${X(x.s)} ${yy}L${X(x.e)} ${yy}`;
+        const joined = prev && prev.e === x.s && prev.grp === grp && !(split && x.s === t1d);
+        path[grp] += `${joined ? "L" : "M"}${X(x.s)} ${yy}L${X(x.e - 1) + 1 / 60000} ${yy}`;
         prev = { e: x.e, grp };
       }
       if (path.past) parts.push(`<path class="market past" d="${path.past}"/>`);
@@ -792,6 +863,18 @@ class EnergyPriceCard extends HTMLElement {
       this._svgKey = svgKey;
     }
 
+    // the panels: one tinted background per day; the past part of today a little darker
+    const bg = [];
+    for (const [p0, p1] of panes) {
+      bg.push(`<div class="pane" style="left:${pct(p0)};width:${pctN(p1 - 1) + (1 / 60000 / W) * 100 - pctN(p0)}%"></div>`);
+    }
+    if (now > t0) bg.push(`<div class="pane past" style="left:0;width:${pctN(Math.min(now, split ? t1d - 1 : t2d))}%"></div>`);
+    const bgKey = bg.join("");
+    if (this._bgKey !== bgKey) {
+      e.panes.innerHTML = bgKey;
+      this._bgKey = bgKey;
+    }
+
     // y labels: the top price and zero (and the lowest when it is negative)
     const lab = [];
     const topPct = (Y(top) / H) * 100;
@@ -802,7 +885,7 @@ class EnergyPriceCard extends HTMLElement {
       if (minP < 0) lab.push(`<span class="ylab neg" style="top:${(Y(minP) / H) * 100}%">${this._num(minP, 2)}</span>`);
     }
     // the now marker near the left edge (hours_back): the labels move to the right edge
-    e.labels.classList.toggle("right", (now - t0) / (t2d - t0) < 0.12);
+    e.labels.classList.toggle("right", pctN(now) < 12);
     const labKey = lab.join("");
     if (this._labKey !== labKey) {
       e.labels.innerHTML = labKey;
@@ -810,9 +893,9 @@ class EnergyPriceCard extends HTMLElement {
     }
 
     // tomorrow's label while it is missing
-    e.wait.hidden = !d.tomorrowMissing;
-    if (d.tomorrowMissing) {
-      e.wait.style.left = pct((t1d + t2d) / 2);
+    e.wait.hidden = !(d.tomorrowMissing && split);
+    if (d.tomorrowMissing && split) {
+      e.wait.style.left = `${(pctN(t1d) + 100) / 2}%`;
       e.wait.textContent = `Tomorrow's prices ${this._waitText(now)}`;
     }
 
@@ -820,28 +903,40 @@ class EnergyPriceCard extends HTMLElement {
     const showBlock = c.show_cheapest && block;
     e.blockLbl.hidden = !showBlock;
     if (showBlock) {
-      const at = Math.min(Math.max((Math.max(block.s, now) - t0) / (t2d - t0), 0), 0.72);
-      e.blockLbl.style.left = `calc(${at * 100}% + 6px)`;
-      e.blockLbl.textContent = `${this._hours(c.cheapest_hours)} ⌀ ${this._money(block.avg, d.unit)}`;
+      // right of the block's start, and never under the now tag
+      const at = Math.min(Math.max(pctN(block.s), 0), 72);
+      const nowAt = pctN(now);
+      // close to the now tag: one line lower, so it stays on its band
+      e.blockLbl.style.left = `calc(${at}% + 6px)`;
+      e.blockLbl.classList.toggle("low", nowAt <= at + 25 && nowAt >= at - 25);
+      e.blockLbl.textContent = `${this._hours(c.cheapest_hours)} \u2300 ${this._money(block.avg, d.unit)}`;
     }
 
     // the now marker
     e.now.hidden = !(now >= t0 && now < t2d);
     e.now.style.left = pct(now);
+    if (cur) {
+      const lvl = this._level(cur.p, thOf(cur), cur.s);
+      e.now.style.setProperty("--epc-tag", `var(--epc-${lvl})`);
+      e.nowtag.textContent = `now ${this._money(cur.p, d.unit)}`;
+    } else {
+      e.nowtag.textContent = "now";
+      e.now.style.removeProperty("--epc-tag");
+    }
+    e.now.classList.toggle("flip", pctN(now) > 82);
 
-    // the time axis: 06, 12, 18 each day, the weekday at midnight
+    // the time axis: each panel starts with its day name, then 06, 12, 18
     const ax = [];
     const dayStart = epcMidnight(t0, this._tz());
-    for (const [ds, de] of [[dayStart, t1d], [t1d, t2d]]) {
-      for (const hh of [0, 6, 12, 18]) {
+    for (const [ds, de] of split ? [[dayStart, t1d], [t1d, t2d]] : [[dayStart, t2d]]) {
+      const p0 = Math.max(ds, t0);
+      const name = ds >= t1d ? this._weekday(ds) : "Today";
+      ax.push(`<span class="day" style="left:${pct(p0)}">${name}</span>`);
+      for (const hh of [6, 12, 18]) {
         let t = ds + hh * EPC_H;
         t -= (epcParts(t, this._tz()).h - hh) * EPC_H; // a DST day: the clock hour, not the elapsed hours
-        if (t >= de || t < t0 + EPC_H) continue;
-        if (hh === 0) {
-          ax.push(`<span class="day" style="left:${pct(ds)}">${this._weekday(ds)}</span>`);
-        } else {
-          ax.push(`<span style="left:${pct(t)}">${String(hh).padStart(2, "0")}</span>`);
-        }
+        if (t >= de || t < p0 + 2.5 * EPC_H) continue; // keep clear of the day name
+        ax.push(`<span style="left:${pct(t)}">${String(hh).padStart(2, "0")}</span>`);
       }
     }
     const axKey = ax.join("");
@@ -875,25 +970,23 @@ class EnergyPriceCard extends HTMLElement {
       html = d.priceState ? "No price for now" : `${this._config.price} not found`;
       e.status.title = "";
     } else {
-      dot = `var(--epc-${this._level(cur.p, thOf(cur), cur.s)})`;
-      html = `<b>${this._money(cur.p, unit)}</b> ${span("now", "long")}`;
-      if (next) {
-        const arrow = next.p > cur.p ? span("↑", "up") : next.p < cur.p ? span("↓", "down") : "→";
-        html += ` · ${span(this._time(next.s), "opt")} ${this._money(next.p, unit)} ${arrow}`;
-      }
+      dot = "";
+      html = "";
       if (block) {
         const when = block.s <= now ? `${span("now", "")} – ${this._time(block.e)}`
           : `${this._time(block.s)}${span(`–${this._time(block.e)}`, "long")}${block.s >= t1d ? ` ${this._weekday(block.s)}` : ""}`;
-        html += ` · ${span("Cheapest ", "long")}${span(this._hours(this._config.cheapest_hours), "")} ${when}`
+        html += `${span("Cheapest ", "")}${span(this._hours(this._config.cheapest_hours), "")} ${when}`
           + ` ${span(`⌀ ${this._money(block.avg, unit)}`, "opt")}`;
       }
-      e.status.title = `Current price, the next slot, and the cheapest ${this._hours(this._config.cheapest_hours)} still to come`;
+      if (!html) html = "&nbsp;";
+      e.status.title = `The cheapest ${this._hours(this._config.cheapest_hours)} still to come`;
     }
     if (this._stKey !== html) {
       e.txt.innerHTML = html;
       this._stKey = html;
     }
     e.dot.style.background = dot;
+    e.dot.hidden = !dot;
   }
 }
 
