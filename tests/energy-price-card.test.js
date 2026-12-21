@@ -61,6 +61,7 @@ const wide = (el) => {
 };
 const status = (c) => wide($(c, ".status .txt"));
 const bars = (c) => $$(c, "rect.bar");
+const nowLine = (c) => wide($(c, ".nl"));
 const fillOf = (r) => r.getAttribute("fill");
 
 let passed = 0;
@@ -85,8 +86,9 @@ const dayFn = (step) => (i) => {
 test("empty config works with the default entities, hourly today", () => {
   const c = render({}, { [PRICE]: priceState(slots(MID, 24, H, dayFn(H))) });
   assert.strictEqual(bars(c).length, 24);
-  assert.match(status(c), /^€0\.200 now/);
-  assert.match(status(c), /17:00 €0\.300 ↑/);
+  assert.strictEqual($(c, ".np").textContent, "€0.200");
+  assert.match(nowLine(c), /now · until 17:00 · then €0\.300 ↑/);
+  assert.match(status(c), /^Cheapest 3 h/);
   assert(!$(c, ".waitlbl").hidden, "tomorrow placeholder");
   assert.match($(c, ".waitlbl").textContent, /not in yet/); // after 13:00
   assert($(c, "rect.wait-area"));
@@ -98,7 +100,7 @@ test("quarter-hour prices: 96 bars a day, 192 with tomorrow", () => {
   assert.strictEqual(bars(c).length, 192);
   assert($(c, ".waitlbl").hidden);
   assert(!$(c, "rect.wait-area"));
-  assert.match(status(c), /16:15 €0\.200/); // the next slot is a quarter later
+  assert.match(nowLine(c), /until 16:15 · then €0\.200 →/); // the next slot is a quarter later
   const r = bars(c)[0];
   assert(Number(r.getAttribute("width")) < 15 && Number(r.getAttribute("width")) > 10, "a quarter is 15 minutes wide minus the gap");
 });
@@ -108,8 +110,9 @@ test("mixed day: hourly today, quarter-hour tomorrow (the switch)", () => {
   const c = render({}, { [PRICE]: priceState(list) });
   assert.strictEqual(bars(c).length, 120);
   const xs = bars(c).map((r) => Number(r.getAttribute("x")));
-  assert(Math.abs(xs[24] - 1440) < 3, "first quarter of tomorrow starts at 24 h");
-  assert(Math.abs(xs[25] - 1455) < 3, "next at 24 h 15 min");
+  assert(xs[24] > 1440 + 20, "tomorrow starts after the gap between the day panels");
+  assert(Math.abs(xs[25] - xs[24] - 15) < 0.01, "quarters are 15 minutes apart");
+  assert(Math.abs(xs[1] - xs[0] - 60) < 0.01, "hours are 60 minutes apart");
 });
 
 test("HiDiHo01: tomorrow_prices without till are merged", () => {
@@ -117,7 +120,7 @@ test("HiDiHo01: tomorrow_prices without till are merged", () => {
   const tom = Array.from({ length: 24 }, (_, i) => ({ from: iso(MID + 24 * H + i * H), price: 0.15 }));
   const c = render({}, { [PRICE]: priceState(today, { tomorrow_prices: tom }) });
   assert.strictEqual(bars(c).length, 48);
-  assert.match(wide($(c, ".stats")), /€0\.150/);
+  assert.match(wide($(c, ".stats")), /▾.0\.150/);
 });
 
 test("Nord Pool style start/end/value lists", () => {
@@ -139,8 +142,8 @@ test("header: low, average, high per day; gas", () => {
   const list = [...slots(MID, 24, H, dayFn(H)), ...slots(MID + 24 * H, 24, H, (i) => (i === 12 ? -0.05 : 0.2))];
   const c = render({}, { [PRICE]: priceState(list), [GAS]: st(1.318, { unit_of_measurement: "€/m³" }) });
   const t = wide($(c, ".stats"));
-  assert.match(t, /Today.*▾ €0\.100.*⌀ €0\.204.*▴ €0\.300/);
-  assert.match(t, /−€0\.050/);
+  assert.match(t, /Today.*▾.0\.100.*⌀.0\.204.*▴.0\.300/);
+  assert.match(t, /−0\.050/);
   assert($(c, ".stats .neg"), "a negative low is marked");
   assert(!$(c, ".gas").hidden);
   assert.strictEqual($(c, ".gas .v").textContent, "€1.318");
@@ -247,7 +250,7 @@ test("tap a bar: time, price, level and market in the status line; tap again clo
   assert.match(status(c), /Today 18:00–19:00 €0\.300 expensive · market €0\.050/);
   assert($(c, "rect.sel"));
   c._select(null);
-  assert.match(status(c), /now/);
+  assert.match(status(c), /^Cheapest/);
 });
 
 test("hours_back: the chart starts that long before now", () => {
@@ -264,7 +267,7 @@ test("DST day: 23 hourly slots in spring, the axis keeps clock hours", () => {
   assert.strictEqual(bars(c).length, 23);
   assert.strictEqual(c._view.t0, mid);
   const labels = $$(c, ".axis span").map((s) => s.textContent);
-  same(labels.slice(0, 3), ["06", "12", "18"]);
+  same(labels.slice(0, 4), ["Today", "06", "12", "18"]); // clock hours on a 23 hour day
   NOW = MID + 16 * H + 10 * 60000;
 });
 
@@ -287,6 +290,34 @@ test("hold and tap go through hass-action on the price sensor", () => {
   c._run(c._config.tap_action, "tap");
   assert.strictEqual(got[0].config.entity, PRICE);
   assert.strictEqual(got[0].action, "tap");
+});
+
+test("two day panels with a gap; the day name starts each panel", () => {
+  const list = [...slots(MID, 24, H, flat(0.2)), ...slots(MID + 24 * H, 24, H, flat(0.2))];
+  const c = render({}, { [PRICE]: priceState(list) });
+  assert.strictEqual($$(c, ".pane:not(.past)").length, 2);
+  assert($(c, ".pane.past"), "today's past is shaded");
+  same($$(c, ".axis span.day").map((x) => x.textContent), ["Today", "Tue"]);
+  assert(!$(c, ".daysep"), "no line at midnight");
+  assert.strictEqual(c._view.unit(0.495), null, "the middle of the gap is no slot");
+  assert.strictEqual(c._view.unit(0), MID);
+});
+
+test("price now: tag on the marker, outlined bar, dashed line ahead", () => {
+  const c = render({}, { [PRICE]: priceState(slots(MID, 24, H, dayFn(H))) });
+  assert.strictEqual($(c, ".nowtag").textContent, "now €0.200");
+  assert(bars(c)[16].classList.contains("cur"));
+  assert($(c, "line.nowlevel"), "dashed line at the price now");
+  assert.strictEqual($(c, ".np").style.color, "var(--epc-normal)");
+  assert($(c, "line.grid"));
+  // the grid line is left out when it would lie on the price-now line
+  const c2 = render({}, { [PRICE]: priceState(slots(MID, 24, H, (i) => (i === 16 ? 0.3 : 0.2))) });
+  assert(!$(c2, "line.grid"));
+});
+
+test("gas also in the status line, for narrow cards", () => {
+  const c = render({}, { [PRICE]: priceState(slots(MID, 24, H, flat(0.2))), [GAS]: st(1.318, { unit_of_measurement: "€/m³" }) });
+  assert.strictEqual($(c, ".gas2").textContent, "Gas €1.318");
 });
 
 test("config errors", () => {
